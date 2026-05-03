@@ -2,13 +2,10 @@
 requests>=2.31.0
 pandas>=2.0.0
 numpy>=1.24.0
-python-dotenv>=1.0.0
 
 # Visualization
 matplotlib>=3.7.0
 
-# Data processing and validation
-dataclasses>=0.6; python_version<"3.7"
-
-# Development and logging
-logging>=0.4.9.6
+# Note: `dataclasses` and `logging` are part of the Python standard library.
+# The same-named PyPI packages are unmaintained backports/shims that would
+# shadow the stdlib modules and are deliberately not listed here.
