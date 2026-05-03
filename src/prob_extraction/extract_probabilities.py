@@ -3,12 +3,7 @@ Extract probabilities from multiple Estonian statistical datasets
 """
 
 import pandas as pd
-import sys
-from pathlib import Path
 
-# Add src directory to path for imports
-current_dir = Path(__file__).parent.parent / "src"
-sys.path.insert(0, str(current_dir))
 
 def calculate_category_probabilities(csv_file, category_column, value_column, category_filters, denominator_filter=None, additional_filters=None):
     """
@@ -47,18 +42,30 @@ def calculate_category_probabilities(csv_file, category_column, value_column, ca
         denominator_data = df
     
     total_denominator = denominator_data[value_column].sum()
-    
+
+    if total_denominator <= 0:
+        # Fail loudly: a 0 denominator almost always means a filter doesn't
+        # match any rows (e.g. filtering on an index code when the CSV holds
+        # the expanded label). Silently returning 0 would hide this.
+        raise ValueError(
+            f"Empty denominator for {csv_file} "
+            f"(category_column={category_column!r}, "
+            f"denominator_filter={denominator_filter!r}, "
+            f"additional_filters={additional_filters!r}). "
+            "Check that your filter values match the CSV's actual labels."
+        )
+
     results = {}
-    
+
     # Calculate probabilities for each category
     for category_name, category_filter in category_filters.items():
         if callable(category_filter):
             category_data = df[df[category_column].apply(category_filter)]
         else:
             category_data = df[df[category_column] == category_filter]
-        
+
         category_total = category_data[value_column].sum()
-        probability = category_total / total_denominator if total_denominator > 0 else 0
+        probability = category_total / total_denominator
         
         # Store probability and category name for later use
         results[f'{category_name}_probability'] = probability
@@ -104,11 +111,19 @@ def calculate_group_probabilities(csv_file, group_column, value_column, group_fi
     # Group by the specified column
     group_totals = df.groupby(group_column)[value_column].sum()
     total_value = group_totals.sum()
-    
+
+    if total_value <= 0:
+        raise ValueError(
+            f"Empty group total for {csv_file} "
+            f"(group_column={group_column!r}, group_filters={group_filters!r}, "
+            f"additional_filters={additional_filters!r}). "
+            "Check that your filter values match the CSV's actual labels."
+        )
+
     # Calculate probabilities for each group
     group_probabilities = {}
     for group, total in group_totals.items():
-        probability = total / total_value if total_value > 0 else 0
+        probability = total / total_value
         group_probabilities[group] = probability
     
     # Find most and least likely groups
@@ -150,7 +165,7 @@ def extract_15_specific_probabilities():
         denominator_filter='Kala kokku'
     )
     probabilities['Ocean Shrimp Catch Probability'] = ka10_probs['shrimp_probability']
-    probabilities['Ocean Sardine Catch Probabilty'] = ka10_probs['sardine_probability']
+    probabilities['Ocean Sardine Catch Probability'] = ka10_probs['sardine_probability']
     
     # 3-4: KA30 Lake Peipsi Fishing Probabilities
     ka30_probs = calculate_category_probabilities(
@@ -248,7 +263,9 @@ def extract_15_specific_probabilities():
             'cyclist': '....Sõidukiõnnetuses vigastatud jalgrattur (V10-V19)'
         },
         denominator_filter='..Sõidukiõnnetused (V01-V99)',
-        additional_filters={'Elukoht': '00'}
+        # The CSV stores the expanded label 'Eesti', not the API index code '00'.
+        # Filtering by '00' here used to match zero rows, silently yielding 0.0000.
+        additional_filters={'Elukoht': 'Eesti'}
     )
     probabilities['Share of Pedestrian Injuries From All Types of Injuries'] = vig10_probs['pedestrian_probability']
     probabilities['Share of Cyclist Injuries From All Types of Injuries'] = vig10_probs['cyclist_probability']
@@ -263,7 +280,7 @@ def extract_15_specific_probabilities():
         },
         denominator_filter='Erakorralisi patsiente kokku'
     )
-    probabilities['Likelyhood of Ambulance Transporting to Hospital'] = ke32_probs['ambulance_probability']
+    probabilities['Likelihood of Ambulance Transporting to Hospital'] = ke32_probs['ambulance_probability']
     
     # Sort probabilities by value (descending)
     sorted_probabilities = dict(sorted(probabilities.items(), key=lambda x: x[1], reverse=True))
